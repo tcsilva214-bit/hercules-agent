@@ -450,7 +450,7 @@ impl Indexed {
 }
 
 /// `quote_in`.
-fn quote_in(line: &str, ix: &Indexed) -> bool {
+pub(crate) fn quote_in(line: &str, ix: &Indexed) -> bool {
     for cand in quote_candidates(line) {
         if ix.set.contains(&cand) {
             return true;
@@ -1122,6 +1122,13 @@ pub struct AnswerContract {
     pub evidence: bool,
     /// Source id -> sandbox-relative path of its approved copy ("staged/<sha256>.snapshot").
     pub sources: BTreeMap<String, String>,
+    /// SUBMIT_CHECKS_V1: the bridge's check data ("checks"), applied by submit_checks.rs; None from older bridges.
+    pub checks: Option<Value>,
+    /// Per-source structured rows, independent of the findings evidence tool.
+    pub record: Option<crate::record_checks::RecordContract>,
+    /// SUBMIT_CHECKS_V1 (answer budget): about how many bytes an answer object can take before the output limit
+    /// cuts it off (0 = not stated). Set by the session from --num-predict, never from the task.
+    pub budget_bytes: u64,
 }
 
 /// One finding's verdict for evidence.check.
@@ -1163,7 +1170,8 @@ pub fn submit_problems(answer: &mut Value, contract: &AnswerContract, texts: &BT
         out.push("HERCULES answer has no JSON object before the report block".to_string());
         return out;
     }
-    if let Err(e) = validate_contract(answer, contract.example.as_deref(), &contract.example_source) {
+    let shape = validate_contract(answer, contract.example.as_deref(), &contract.example_source);
+    if let Err(e) = &shape {
         out.push(format!("HERCULES role/task output contract failed: {e}"));
     } else if contract.for_operator {
         if let Err(e) = validate_for_operator(answer) {
@@ -1176,12 +1184,39 @@ pub fn submit_problems(answer: &mut Value, contract: &AnswerContract, texts: &BT
             out.push(e);
         }
     }
+    if shape.is_ok() {
+        if let Some(record) = &contract.record {
+            out.extend(record.problems(answer, texts.get(&record.source).map(String::as_str)));
+        }
+    }
     let miscounted = count_mismatches(answer);
     if !miscounted.is_empty() {
         out.push(format!(
             "HERCULES total does not match its own parts: {}. Counts must be taken with grep -c and added up.",
             miscounted.join("; ")
         ));
+    }
+    // Validate the normalized answer against the caller's rules.
+    if let Some(rules) = &contract.checks {
+        if let Some(rule) = rules.get("line_count") {
+            let sid = rule["source"].as_str().unwrap_or_default();
+            let needle = rule["text"].as_str().unwrap_or_default();
+            let valid = texts.get(sid).is_some_and(|text| {
+                let n = grep_count(text, needle, false);
+                let digits = n.to_string();
+                answer["summary"] == digits && answer["findings"] == serde_json::json!([{
+                    "source":sid, "claim":digits, "evidence":"",
+                    "count":{"text":needle,"lines":n}
+                }])
+            });
+            if !valid {
+                out.push("line_count requires one finding with the configured source, empty evidence, count {text, lines} with an integer total, and matching digit strings in claim and summary".into());
+            }
+        }
+        let p = crate::submit_checks::submit_problems(answer, rules);
+        if !p.is_empty() {
+            out.push(format!("HERCULES submit check failed: {}", p.join("; ")));
+        }
     }
     out
 }
@@ -1308,7 +1343,7 @@ mod tests {
         let ex: Vec<(String, Value)> = [("summary", json!("")), ("findings", json!([])), ("uncertainties", json!([])), ("for_operator", json!(""))]
             .into_iter().map(|(k, v)| (k.to_string(), v)).collect();
         let mut a = json!({"summary": "s", "findings": [], "uncertainties": "x", "for_operator": "For Operator:\nIssue: a\nNegative impact: b\nFix: c"});
-        let c = AnswerContract { example: Some(ex), example_source: "role_default".into(), for_operator: true, evidence: false, sources: BTreeMap::new() };
+        let c = AnswerContract { example: Some(ex), example_source: "role_default".into(), for_operator: true, ..Default::default() };
         assert!(submit_problems(&mut a, &c, &BTreeMap::new()).is_empty());
         assert_eq!(a["uncertainties"], json!(["x"]));
         let mut b = json!({"summary": "s", "findings": []});
@@ -1325,6 +1360,10 @@ fn texts_of(case: &Value, doc: &Value) -> BTreeMap<String, String> {
         .and_then(Value::as_object)
         .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or("").to_string())).collect())
         .unwrap_or_default()
+}
+
+impl AnswerContract {
+    pub fn extended(&self) -> bool { self.record.is_some() || self.checks.is_some() }
 }
 
 /// Parse the HERCULES_ANSWER_CONTRACT object (also used by the corpus).
@@ -1356,7 +1395,24 @@ pub fn contract_from(v: &Value) -> Result<AnswerContract, String> {
         }
         Some(_) => return Err("sources must be an object".into()),
     };
+    let checks = match o.get("checks") {
+        Some(v) => {
+            crate::submit_checks::validate_rules(v)?;
+            if let Some(rule) = v.get("line_count") {
+                if o.get("evidence") != Some(&Value::Bool(true))
+                    || !sources.contains_key(rule["source"].as_str().unwrap_or_default()) {
+                    return Err("line_count requires evidence and an approved source".into());
+                }
+            }
+            Some(v.clone())
+        }
+        None => None,
+    };
+    let record = o.get("record").map(|r| crate::record_checks::RecordContract::parse(r, &sources)).transpose()?;
     Ok(AnswerContract {
+        checks,
+        record,
+        budget_bytes: 0,
         example,
         example_source: o.get("example_source").and_then(Value::as_str).unwrap_or("task").to_string(),
         for_operator: o.get("for_operator") == Some(&Value::Bool(true)),

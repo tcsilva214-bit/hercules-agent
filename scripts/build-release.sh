@@ -25,6 +25,8 @@ esac
 CARGO_HOME_DIR="${CARGO_HOME:-$HOME/.cargo}"
 mkdir -p "$CARGO_HOME_DIR"
 CARGO_HOME_DIR="$(cd "$CARGO_HOME_DIR" && pwd -P)"
+# Cargo must emit the same path spelling that rustc remaps, including for symlinks and .. .
+export CARGO_HOME="$CARGO_HOME_DIR"
 SYSROOT="$(rustc --print sysroot)"
 # Strip every machine-specific path from the binary. The remaps cover what the compiler writes;
 # -C strip=debuginfo drops the linker's debug map, which on macOS names each standard-library object by

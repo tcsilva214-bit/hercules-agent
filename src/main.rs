@@ -16,6 +16,12 @@ mod config;
 mod diff;
 mod errors;
 mod checker;
+mod recovery;
+mod review;
+mod submit_checks;
+mod record_checks;
+#[cfg(test)]
+mod portable_tests;
 mod evidence;
 mod features;
 mod gateway;
@@ -58,6 +64,7 @@ fn usage() -> ! {
          \x20 keygen --out <dir>   (writes signing.key and signing.pub; never overwrites)\n\
          \x20 attest verify --attestation <a.json> --pubkey <signing.pub> --transcript <t.ndjson>\n\
          \x20     --final <final.txt> --report <evidence.json> --manifest <manifest.json> [--proposal <dir>]\n\
+         \x20 review request|sign|verify <attest verify flags> [--snapshots <dir>] (see docs/REVIEW.md)\n\
          \x20 change apply --config <path> --proposal <dir> --approve <changeset sha256, 16+ hex>\n\
          \x20 change rollback --config <path> --proposal <dir>\n\
          \x20 change recover --config <path> --proposal <dir>   (undo an apply or rollback that was interrupted)\n\
@@ -406,6 +413,10 @@ fn main() {
                 Err(e) => AppError::new(ErrCat::Usage, format!("keygen: {e}")).exit(),
             }
         }
+        "review" => match review::run(&args) {
+            Ok((output, code)) => { println!("{}", output.trim_end()); std::process::exit(code); }
+            Err(reason) => { eprintln!("REVIEW_INVALID {reason}"); std::process::exit(2); }
+        },
         "attest" => {
             // Signed runs: check a run's signature, chain, digests and evidence report. No network.
             if args.get(1).map(String::as_str) != Some("verify") {
@@ -942,7 +953,14 @@ fn main() {
                     };
 
                     // Build 3: the task's answer contract decides whether the answer tools are offered.
-                    let answer_contract = answer::contract_status(&task, &final_contract);
+                    let mut answer_contract = answer::contract_status(&task, &final_contract);
+                    if let answer::ContractStatus::Active(c) = &mut answer_contract {
+                        c.budget_bytes = (num_predict.max(0) as u64).saturating_mul(2);
+                    } else if let answer::ContractStatus::Disabled(reason) = &answer_contract {
+                        if answer::requests_validation(&task) {
+                            AppError::new(ErrCat::Usage, format!("invalid validation contract: {reason}")).exit();
+                        }
+                    }
                     let write_lane_guide = if write_roots.is_empty() {
                         String::new()
                     } else {

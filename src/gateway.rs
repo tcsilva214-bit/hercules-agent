@@ -538,6 +538,21 @@ fn chat_openai(a: &ChatArgs) -> Result<ChatResult, AppError> {
         headers.push(("Authorization", format!("Bearer {k}")));
     }
     let res = post_with_headers(&a.endpoint, OPENAI_CHAT_PATH, &body, deadline, None, &headers)?;
+    // Do not use model-supplied error text as a retry signal.
+    if crate::features::build1() && matches!(res.status, 200 | 400 | 422) {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&res.body) {
+            if v.get("error").is_some_and(|e| !e.is_null()) {
+                let dropped = crate::recovery::dropped(res.status, &v);
+                if dropped || res.status == 200 {
+                    let mut err = AppError::new(ErrCat::ResponseMalformed, if dropped {
+                        "provider dropped an unreadable tool call"
+                    } else { "provider returned an error in the response body" });
+                    err.dropped_call = dropped;
+                    return Err(err);
+                }
+            }
+        }
+    }
 
     if res.status != 200 {
         let snippet = String::from_utf8_lossy(&res.body);

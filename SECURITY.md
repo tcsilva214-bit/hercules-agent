@@ -44,10 +44,6 @@ problem.
 
 ## Supported versions
 
-HERCULES is an early-stage project. The current `main` branch contains public development source; the
-first tagged developer release is `v0.1.0`. Until that tag and its signed release assets are published,
-there is no signed versioned release available to install.
+The first tagged developer release is `v0.1.0`. For `v0.2.0`, verify the signed checksums and release provenance before using a downloaded binary.
 
-Security fixes target the current maintained development line and, when published, the latest tagged
-release. Backports to earlier tags or historical commits are not guaranteed. Reports are welcome, but
-response times, remediation timelines and ongoing support are not guaranteed.
+Security fixes target the maintained development line and the latest tagged release. Backports to earlier tags or historical commits are not guaranteed. Reports are welcome. Response times, remediation timelines and ongoing support are not guaranteed.

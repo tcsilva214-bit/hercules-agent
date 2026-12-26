@@ -8,7 +8,7 @@
 # 2. Every archive, and install.sh, must match SHA256SUMS.
 # 3. Every archive must carry GitHub's build attestation from this repository's release workflow, for this tag
 #    and this tag's commit, on a GitHub-hosted runner. Attestations exist only for public repositories, so a
-#    final release requires a public repository; a dry run (v0.1.0-dryrun.N) in a private one says it skipped this.
+#    final release requires a public repository; a dry run (v0.2.0-dryrun.N) in a private one says it skipped this.
 # 4. The macOS arm64 binary is rebuilt here from the tag (scripts/build-release.sh, the same target triple and the
 #    Xcode version the workflow pins) and must be byte-identical to the released one. There is no override: a
 #    mismatch stops the release. The other targets are not rebuilt here; for them, step 3 is the evidence.
@@ -90,7 +90,7 @@ echo "                    rebuilt  $local_build ($(rustc --version))"
 # install.sh must trust this key and install this tag.
 pub="$(awk '{print $1" "$2}' "$KEY.pub")"
 grep -q "^RELEASE_PUBKEY=\"$pub " "$T/rel/install.sh" || { echo "REFUSE: install.sh in $TAG does not trust $KEY.pub" >&2; exit 1; }
-BASE_TAG="${TAG%%-*}"   # a dry-run tag (v0.1.0-dryrun.1) ships the installer for v0.1.0
+BASE_TAG="${TAG%%-*}"   # a dry-run tag (v0.2.0-dryrun.1) ships the installer for v0.2.0
 grep -q "^VERSION=\"$BASE_TAG\"$" "$T/rel/install.sh" || { echo "REFUSE: install.sh does not install $BASE_TAG" >&2; exit 1; }
 
 # Sign, then verify as install.sh will.

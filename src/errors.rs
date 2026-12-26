@@ -57,6 +57,7 @@ impl ErrCat {
 
 pub struct AppError {
     pub cat: ErrCat,
+    pub dropped_call: bool,
     pub detail: String,
 }
 
@@ -64,6 +65,7 @@ impl AppError {
     pub fn new(cat: ErrCat, detail: impl Into<String>) -> Self {
         AppError {
             cat,
+            dropped_call: false,
             detail: detail.into(),
         }
     }
