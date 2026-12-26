@@ -83,6 +83,8 @@ class Mock:
                 model = item.get("model", body["model"]) if isinstance(item, dict) else body["model"]
                 if status != 200:
                     out = item.get("body", "error").replace("{auth}", self.headers.get("Authorization", "")).encode()
+                elif isinstance(item, dict) and "error" in item:
+                    out = json.dumps({"error": item["error"]}).encode()
                 elif self.path == "/v1/chat/completions":
                     # OpenAI-compatible shape. Like oMLX, an answer cut at max_tokens is
                     # labelled "stop"; only the token count shows the cut.
@@ -2223,6 +2225,232 @@ def scenario_b36_native(env):
           and ap(r.get("final.txt", "")) == good and not any(e["event"] == "turn.tool_dispatch" for e in r["events"]), (r["rc"], sv[:1]))
 
 
+def scenario_portable_checks(env):
+    """Exercise the public mission CLI without requiring a host bridge."""
+    b = b34_contract(env)
+    cfg = oai_config(env)
+    dropped = {"content": "", "error": {"code": "invalid_tool_call", "message": "ignored detail"}}
+    partial = {"content": "", "status": 422, "body": '{"error":{"code":"incomplete_tool_call"}}'}
+    r = env.run([dropped, partial, "Recovered.\nCONTROL: FINAL"], cfg=cfg)
+    failed = [d for d in decisions_of(r) if d.get("decision") == "SERVER_DROPPED_TOOL_CALL"]
+    check("portable: dropped calls never execute and recover", r["rc"] == 0 and len(failed) == 2
+          and all(d["executed"] is False and d["retry"] for d in failed) and not r["results"]
+          and "ignored detail" not in r["t.ndjson"], (r["rc"], failed))
+    check("portable: recovered run verifies", attest_verify(env, r["dir"])[0] == 0)
+    r = env.run([dropped] * 3, cfg=cfg)
+    check("portable: third malformed call stops", r["rc"] != 0 and len(r["mock"].requests) == 3
+          and not r["results"] and decisions_of(r)[-1].get("retry") is False, decisions_of(r))
+
+    prefix, raw = b["task"].split("HERCULES_ANSWER_CONTRACT: ")
+    def task(c):
+        return prefix + "HERCULES_ANSWER_CONTRACT: " + json.dumps(c) + "\n"
+    def send(a, n):
+        return tr("answer.submit", {"answer": a}, f"answer-{n}")
+    c = json.loads(raw)
+    c["checks"] = {"max_findings": 1}
+    good = dict(b["good"], findings=b["good"]["findings"][:1])
+    r = b["run"]([send(b["good"], 1), send(good, 2)], task=task(c))
+    check("portable: over-limit answer corrected", r["rc"] == 0 and len(r["mock"].requests) == 2
+          and b["answer_part"](r["final.txt"]) == good, (r["rc"], decisions_of(r)))
+    check("portable: corrected answer verifies", attest_verify(env, r["dir"])[0] == 0)
+    r = b["run"]([send(b["good"], i) for i in range(3)], task=task(c))
+    check("portable: exhausted checks cannot report success", r["rc"] == 33
+          and not r.get("final.txt", "").strip(), (r["rc"], decisions_of(r)))
+    r = b["run"]([], task=task(dict(c, checks={"max_findings": -1})))
+    check("portable: malformed policy refused before inference", r["rc"] == 2 and not r["mock"].requests, r["stderr"][-200:])
+    c = {"sources": c["sources"], "example": [["summary", ""], ["fields", []]],
+         "record": {"version": 1, "source": "S1", "fields": ["event"],
+                    "full_dates": [], "term_ends": [], "term_counts": []}}
+    row = {"field": "event", "section": "1", "quote": "PUSH FAILED x", "value": "FAILED", "stated": True}
+    good = {"summary": "Observed a failure", "fields": [row]}
+    bad = dict(good, fields=[dict(row, quote="PUSH FAILED z")])
+    r = b["run"]([send(bad, 1), send(good, 2)], task=task(c))
+    check("portable: verified snapshot controls row acceptance", r["rc"] == 0 and len(r["mock"].requests) == 2
+          and b["answer_part"](r["final.txt"]) == good, (r["rc"], decisions_of(r)))
+    r = b["run"]([send(good, n) for n in range(3)], task=task(dict(c, sources={"S1": "staged/" + "0"*64 + ".snapshot"})))
+    check("portable: missing source blocks final", r["rc"] == 33 and not r.get("final.txt", "").strip(), r["rc"])
+    missing = dict(c, record=dict(c["record"], fields=["email"]))
+    absent = {"summary":"missing", "fields":[{"field":"email","stated":False,"value":"","section":"","quote":""}]}
+    def malformed(i):
+        return 'TOOL_REQUEST: {"tool":"answer.submit","args":{"answer":{"summary":"missing","fields":[{"email":{"stated":false,"value":"","section":"","quote":""}}]},"request_id":"submit-%s"}\nCONTROL: FINAL' % i
+    r = b["run"]([malformed(1), send(absent, 2)], task=task(missing))
+    check("record: single parse failure can recover", r["rc"] == 0 and len(r["mock"].requests) == 2
+          and b["answer_part"](r["final.txt"]) == absent, decisions_of(r))
+    r = b["run"]([malformed(1), malformed(2), send(absent, 3)], task=task(missing))
+    check("record: repeated broken payload stops before third call", r["rc"] == 33
+          and len(r["mock"].requests) == 2 and not r.get("final.txt","").strip()
+          and any(d["decision"] == "REPEATED_BAD_RECORD" for d in decisions_of(r)), decisions_of(r))
+    check("record: signed rejection verifies", attest_verify(env,r["dir"])[0] == 0)
+    policy = {"example":[["summary",""],["findings",[]]],"sources":c["sources"],"evidence":True,
+              "checks":{"line_count":{"source":"S1","text":"PUSH FAILED"}}}
+    quote = {"summary":"2","findings":[{"claim":"2","source":"S1","evidence":"PUSH FAILED x"}]}
+    counted = {"summary":"2","findings":[{"claim":"2","source":"S1","evidence":"",
+               "count":{"text":"PUSH FAILED","lines":2}}]}
+    r = b["run"]([send(quote,1),send(counted,2)],task=task(policy))
+    check("count: quote refused then recounted", r["rc"] == 0 and len(r["mock"].requests) == 2
+          and b["answer_part"](r["final.txt"]) == counted, decisions_of(r))
+    r = b["run"]([send(quote,n) for n in range(3)],task=task(policy))
+    check("count: no invalid final after exhaustion", r["rc"] == 33 and not r.get("final.txt","").strip(), decisions_of(r))
+
+
+def scenario_independent_review(env, reviewer_binary=None):
+    """The reviewer can be a separate build. Only disposable keys are used."""
+    from pathlib import Path
+    import copy
+    binary = reviewer_binary or env.binary
+    b = b34_contract(env)
+    directory = Path(env.base) / "review"
+    directory.mkdir()
+    source = "roles:\n  scout_v1:\n    fallback: null\n  analyst_v1:\n    fallback: m2\nPUSH FAILED x\nPUSH FAILED x\n"
+    snapshot = directory / (b["sha"] + ".snapshot")
+    snapshot.write_text(source)
+    for name in ["independent", "other"]:
+        (directory / name).mkdir()
+        subprocess.run([binary, "keygen", "--out", directory / name], capture_output=True, check=True)
+    secret = directory / "independent/signing.key"
+    public = directory / "independent/signing.pub"
+    decision = directory / "decision.json"
+    response = directory / "response.json"
+    signed = ["--review-pubkey", public, "--response", response]
+    snapshots = ["--snapshots", directory]
+
+    def mission(answer=None, **kw):
+        result = b["run"]([tr("fs.read", {"path": "staged/" + snapshot.name}, "read"),
+                           tr("answer.submit", {"answer": answer or b["good"]}, "send")], **kw)
+        if result["rc"] != 0:
+            raise AssertionError(result["stderr"][-400:])
+        d = Path(result["dir"])
+        return ["--attestation", d / "attestation.json", "--pubkey", env.sign_pub, "--transcript", d / "t.ndjson",
+                "--final", d / "final.txt", "--report", d / "evidence.json", "--manifest", d / "manifest.json"]
+
+    original = mission()
+    def run(label, sub, extras, code=0, inputs=original):
+        p = subprocess.run([binary, "review", sub, *inputs, *extras], capture_output=True, text=True, timeout=15)
+        check("review: " + label, p.returncode == code, (p.returncode, p.stderr[-200:]))
+        if p.returncode != code:
+            raise AssertionError(label)
+        return json.loads(p.stdout) if p.stdout else None
+
+    # Both offline trust anchors use bounded, regular-file inputs.
+    anchor = directory / "anchor.pub"
+    for label in ("symlink", "oversize", "fifo"):
+        if label == "symlink":
+            anchor.symlink_to(Path(env.sign_pub).resolve())
+        elif label == "oversize":
+            anchor.write_bytes(Path(env.sign_pub).read_bytes() + b" " * 16384)
+        else:
+            os.mkfifo(anchor)
+        inputs = original.copy()
+        inputs[inputs.index("--pubkey")+1] = anchor
+        run("run public key " + label, "request", snapshots, 2, inputs)
+        anchor.unlink()
+    req = run("verified request", "request", snapshots)
+    packet = req["request"]
+    check("review: evidence and read receipt retained without the root path",
+          len(packet["read_receipts"]) == 1 and env.base not in json.dumps(packet)
+          and [i["check"] for i in packet["items"]] == ["review_required", "evidence_matched", "evidence_matched"], packet["items"])
+    check("review: staged read identified", packet["read_receipts"][0]["source"] == "S1")
+    prefix, raw = b["task"].split("HERCULES_ANSWER_CONTRACT: ")
+    record = {"sources": json.loads(raw)["sources"], "example": [["summary", ""], ["fields", []]],
+              "record": {"version": 1, "source": "S1", "fields": ["event"],
+                         "full_dates": [], "term_ends": [], "term_counts": []}}
+    row = {"field": "event", "section": "1", "quote": "PUSH FAILED x", "value": "FAILED", "stated": True}
+    fields = mission({"summary": "Observed a failure", "fields": [row]},
+                     task=prefix + "HERCULES_ANSWER_CONTRACT: " + json.dumps(record) + "\n")
+    fields_packet = run("structured fields", "request", snapshots, inputs=fields)["request"]
+    check("review: matching a source alone does not verify its interpretation",
+          fields_packet["items"][1] == {"id": "fields/0", "check": "review_required"})
+    pending = run("reviewer absent", "verify", snapshots, 5)
+    check("review: absent reviewer never accepted", pending["status"] == "pending")
+
+    def draft(request):
+        return {"request_sha256": request["request_sha256"],
+                "reviews": [{"id": i["id"], "verdict": "accept", "reason": "Compared with S1."}
+                            for i in request["request"]["items"]]}
+    def sign(label, data, opts=snapshots, key=secret, code=0):
+        decision.write_text(json.dumps(data))
+        obj = run(label, "sign", [*opts, "--decision", decision, "--review-key", key], code)
+        if code == 0:
+            response.write_text(json.dumps(obj))
+
+    for vote, status, code in [("reject", "rejected", 3), ("unverified", "unverified", 4), ("accept", "accepted", 0)]:
+        data = draft(req)
+        data["reviews"][1]["verdict"] = vote
+        sign("sign " + vote, data)
+        got = run("verify " + vote, "verify", snapshots + signed, code)
+        check("review: aggregate " + status, got["status"] == status)
+    anchor.symlink_to(public.resolve())
+    run("reviewer public key symlink", "verify", snapshots + ["--review-pubkey", anchor,
+        "--response", response], 2)
+    anchor.unlink()
+    run("wrong reviewer key", "verify", snapshots + ["--review-pubkey", directory / "other/signing.pub",
+                                                     "--response", response], 2)
+    run("different run rejected", "verify", snapshots + signed, 2, mission())
+    run("changed evidence scope rejected", "verify", signed, 2)
+    sign("same key refused", draft(req), key=env.sign_key, code=2)
+    for label, mutate in [("omitted finding", lambda a: a.pop()),
+                          ("duplicate finding", lambda a: a.__setitem__(1, a[0])),
+                          ("empty reason", lambda a: a[0].update(reason=" ")),
+                          ("unexpected authority", lambda a: a[0].update(apply=True))]:
+        bad = copy.deepcopy(data)
+        mutate(bad["reviews"])
+        sign(label, bad, code=2)
+    altered = json.loads(response.read_text())
+    altered["payload"] = "AAAA"
+    response.write_text(json.dumps(altered))
+    run("altered envelope", "verify", snapshots + signed, 2)
+    omitted = run("request without source", "request", [])
+    sign("positive votes without source", draft(omitted), [])
+    run("missing evidence stays unverified", "verify", signed, 4)
+    snapshot.write_text("changed")
+    run("source drift", "request", snapshots, 2)
+    snapshot.write_text(source)
+    for flag in ["--final", "--transcript", "--manifest", "--report", "--attestation"]:
+        path = original[original.index(flag)+1]
+        saved = path.read_bytes()
+        try:
+            path.write_bytes(b"{}")
+            run("changed " + flag, "request", snapshots, 2)
+        finally:
+            path.write_bytes(saved)
+    check("review: mission still verifies", attest_verify(env, str(original[1].parent))[0] == 0)
+
+
+def scenario_validation_regression(env):
+    """Keep legacy answer handling while closing failed extended contracts."""
+    b = b34_contract(env)
+    prefix, raw = b["task"].split("HERCULES_ANSWER_CONTRACT: ")
+    c = json.loads(raw)
+    c["checks"] = {"max_findings": 1}
+    task = prefix + "HERCULES_ANSWER_CONTRACT: " + json.dumps(c) + "\n"
+    submits = [tr("answer.submit", {"answer": b["good"]}, f"limit{i}") for i in range(3)]
+    legacy = b["run"](submits)
+    check("regression: legacy contract still accepts two findings", legacy["rc"] == 0 and
+          len(legacy["mock"].requests) == 1 and b["answer_part"](legacy["final.txt"]) == b["good"])
+    r = b["run"]([json.dumps(b["good"]) + "\nCONTROL: FINAL"] * 3, task=task)
+    check("regression: explicit text cannot bypass exhausted validation", r["rc"] == 33 and
+          not r.get("final.txt", "").strip(), (r["rc"], decisions_of(r)))
+    r = b["run"](submits, task=task, max_iter="1")
+    check("regression: invalid answer cannot be salvaged on a short run", r["rc"] != 0 and
+          not r.get("final.txt", "").strip(), (r["rc"], decisions_of(r)))
+    bad_dir = tempfile.mkdtemp(prefix="drift-", dir=env.base)
+    env.write(bad_dir, "staged/" + b["sha"] + ".snapshot", "PUSH FAILED x\nPUSH FAILED x\n")
+    small = dict(b["good"], findings=b["good"]["findings"][:1])
+    r = b["run"]([tr("answer.submit", {"answer": small}, f"drift{i}") for i in range(3)],
+                 task=task, sandbox=bad_dir)
+    check("regression: matching quote in altered snapshot still refused", r["rc"] == 33 and
+          "does not match its SHA-256" in r["t.ndjson"] and not r.get("final.txt", "").strip(), r["rc"])
+    cfg = oai_config(env)
+    for status in (401, 429, 500):
+        r = env.run([{"status": status, "content": "", "body": '{"error":{"code":"invalid_tool_call"}}'},
+                     "Unexpected retry.\nCONTROL: FINAL"], cfg=cfg)
+        check(f"regression: HTTP {status} never retries a dropped call", r["rc"] != 0 and
+              len(r["mock"].requests) == 1 and not r["results"], r["rc"])
+    r = env.run([{"content": "", "error": {"code":"invalid_tool_call"}}], cfg=cfg, max_iter="1")
+    check("regression: provider recovery respects the remaining turn budget", r["rc"] != 0 and
+          len(r["mock"].requests) == 1 and decisions_of(r)[-1].get("retry") is False, decisions_of(r))
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
@@ -2231,10 +2459,10 @@ def main():
     print(f"git for cmd.run: {GIT_DESC} -> {'enabled' if GIT_OK else 'not usable'}")
     env = Env(binary)
     try:
-        for fn in (scenario_happy, scenario_denials, scenario_no_evidence, scenario_control_recovery, scenario_final_contract, scenario_context_window, scenario_sampling, scenario_readable_results, scenario_hostile_git,
+        for fn in (scenario_validation_regression, scenario_happy, scenario_denials, scenario_no_evidence, scenario_control_recovery, scenario_final_contract, scenario_context_window, scenario_sampling, scenario_readable_results, scenario_hostile_git,
                    scenario_startup_checks, scenario_resume, scenario_openai, scenario_answer_contract, scenario_b32_sandbox_paths,
                    scenario_b33_native_calls, scenario_b34_batches, scenario_b34_salvage, scenario_b35_braces,
-                   scenario_b36_native, scenario_signed_runs, scenario_mcp_server, scenario_write_lane):
+                   scenario_b36_native, scenario_portable_checks, scenario_independent_review, scenario_signed_runs, scenario_mcp_server, scenario_write_lane):
             print(f"== {fn.__name__}")
             fn(env)
         print("== scenario_v1_refused")

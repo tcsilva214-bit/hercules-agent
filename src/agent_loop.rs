@@ -8,6 +8,7 @@
 use crate::authority::AuthorityContext;
 use crate::errors::ErrCat;
 use crate::gateway::{self, ChatArgs};
+use crate::recovery::{answer_budget_bytes, cut_submit_observation, is_cut_submit};
 use crate::session::SessionRuntime;
 use crate::tools;
 use crate::transcript::TranscriptWriter;
@@ -67,7 +68,7 @@ Settle your conclusion before you write the final answer: state the findings and
 }
 
 const MAX_CONSECUTIVE_UNSUPPORTED: u64 = 3;
-const MAX_CONSECUTIVE_MALFORMED: u64 = 3;
+pub(crate) const MAX_CONSECUTIVE_MALFORMED: u64 = 3;
 
 pub struct LoopArgs {
     pub mission_id: String,
@@ -664,6 +665,9 @@ fn salvage(
         // The newest answer that passes every check, else the newest answer.
         let pick = checked.iter().position(|c| c.3.is_empty()).unwrap_or(0);
         let (idx, kind, answer, problems, note) = checked.swap_remove(pick);
+        if st.contract.extended() && !problems.is_empty() {
+            return Some((String::new(), serde_json::json!({"decision":"ANSWER_REJECTED","problems":problems})));
+        }
         let text = st.render_final(&answer);
         let mut record = serde_json::json!({
             "decision": "SALVAGED_FINAL_ON_STOP", "stop_reason": stop,
@@ -870,6 +874,7 @@ pub fn run_mission(
     let mut consecutive_malformed = snapshot.consecutive_malformed;
     let mut consecutive_tool_rejections = snapshot.consecutive_tool_rejections;
     let mut unsupported_total = snapshot.unsupported_total;
+    let mut previous_bad_record = None;
     let mut malformed_total = snapshot.malformed_total;
     let mut tools_dispatched_total = snapshot.tools_dispatched_total;
     let mut tool_rejections_total = snapshot.tool_rejections_total;
@@ -1083,6 +1088,25 @@ pub fn run_mission(
                     Some(turn),
                     serde_json::json!({"category": e.cat.label(), "detail": e.detail}),
                 );
+                if e.dropped_call && crate::features::build1() {
+                    let retry = crate::recovery::retry_count(consecutive_malformed, a.max_iterations.saturating_sub(turn));
+                    malformed_total += 1;
+                    consecutive_malformed = consecutive_malformed.saturating_add(1);
+                    tw.emit("turn.control_decision", Some(turn), serde_json::json!({
+                        "decision":"SERVER_DROPPED_TOOL_CALL","executed":false,
+                        "consecutive":consecutive_malformed,"retry":retry.is_some()
+                    }));
+                    if retry.is_some() {
+                        pending_partial = None;
+                        let obs = "[SYNTHETIC_OBSERVATION] TOOL_CALL_BROKEN: the provider dropped the call. Nothing executed. Send one complete request with valid JSON arguments.".to_string();
+                        tw.emit("turn.synthetic_observation", Some(turn), serde_json::json!({"content":obs,"synthetic":true}));
+                        let used = session.context_bytes(&messages);
+                        let obs = fit_observation(obs, turn, a, used, session.context_budget_bytes(), tw);
+                        messages.push(("user".to_string(), obs));
+                        persist_or_break!();
+                        continue;
+                    }
+                }
                 error_detail = Some(e.detail);
                 break sr;
             }
@@ -1239,12 +1263,21 @@ pub fn run_mission(
             } else {
                 ("the last three tool requests were rejected", "the last three tool requests were all rejected")
             };
+            let cut_submit = answer_state.is_some() && is_cut_submit(&r.content, &r.done_reason);
             tw.emit(
                 "turn.control_decision",
                 Some(turn),
-                serde_json::json!({"decision": "TOOLS_CLOSED", "executed": false, "detail": detail}),
+                if cut_submit {
+                    serde_json::json!({"decision": "ANSWER_CUT_OFF", "executed": false, "cut_bytes": r.content.len(),
+                        "budget_bytes": answer_budget_bytes(a.num_predict, r.content.len()),
+                        "detail": "the answer submit was cut at the output limit; reads stay closed"})
+                } else {
+                    serde_json::json!({"decision": "TOOLS_CLOSED", "executed": false, "detail": detail})
+                },
             );
-            let obs = if a.native {
+            let obs = if cut_submit {
+                cut_submit_observation(a.native, r.content.len(), answer_budget_bytes(a.num_predict, r.content.len()))
+            } else if a.native {
                 // Build 3.6: the same refusal, in native words (the request offered only answer_submit, or no tools).
                 if answer_state.is_some() {
                     format!("[SYNTHETIC_OBSERVATION] TOOLS_CLOSED: {why}, so that tool call was not executed; reads and checks are closed now. answer_submit is the one tool still open: deliver your complete answer with it now, from what you have already read.")
@@ -1259,7 +1292,14 @@ pub fn run_mission(
                 format!("[SYNTHETIC_OBSERVATION] TOOLS_CLOSED: {why}, so that tool request was not executed. Write your complete final answer now from what you have already read, ending with CONTROL: FINAL.")
             };
             tw.emit("turn.synthetic_observation", Some(turn), serde_json::json!({"content": obs, "synthetic": true}));
-            messages.push(("assistant".to_string(), r.content));
+            if cut_submit && native_ids.is_none() {
+                // Not the cut answer itself: the model copies what it sees and would send the same answer again.
+                let head: String = r.content.chars().take(200).collect();
+                messages.push(("assistant".to_string(), format!(
+                    "[answer submit of {} bytes cut off at the output limit and removed; it began: {head}]", r.content.len())));
+            } else {
+                messages.push(("assistant".to_string(), r.content));
+            }
             match &native_ids {
                 // Every call gets a result: the refusal.
                 Some(ids) => {
@@ -1343,6 +1383,7 @@ pub fn run_mission(
                         serde_json::json!({"decision": end.decision, "problems": end.problems,
                             "final_chars": end.final_text.len()}),
                     );
+                    if answer_state.as_ref().is_some_and(|st| st.contract.extended()) && !end.problems.is_empty() { break "ANSWER_REJECTED".to_string(); }
                     tw.emit("turn.control_decision", Some(turn), serde_json::json!({"decision": "FINAL"}));
                     final_content = end.final_text;
                     break "FINAL".to_string();
@@ -1405,6 +1446,16 @@ pub fn run_mission(
                     );
                 }
 
+                // A rejected envelope never executed. Allow one repair of the same broken payload.
+                if answer_state.as_ref().is_some_and(|s| s.contract.record.is_some()) {
+                    let bad = tr.rejection_code.as_deref() == Some("BAD_JSON") && tr.rejected
+                        && native_ids.is_none() && crate::answer::is_submit_request(&r.content);
+                    if crate::recovery::repeated_record(&mut previous_bad_record, bad.then_some(&r.content)) {
+                        tw.emit("turn.control_decision", Some(turn),
+                            serde_json::json!({"decision":"REPEATED_BAD_RECORD","executed":false}));
+                        break "ANSWER_REJECTED".to_string();
+                    }
+                }
                 // Build 3.5 (Arena T14 r1, Oct 9): an answer.submit refused BAD_JSON (its JSON broke) on the last
                 // response gets the one answer-only turn a session with no answer gets, so the model can resend it
                 // as the refusal says; it has produced no answer object yet.
@@ -1627,6 +1678,7 @@ pub fn run_mission(
                             tw.emit("turn.control_decision", Some(turn),
                                 serde_json::json!({"decision": "FINAL_ANSWER_SUBMIT_LIMIT", "problems": problems,
                                     "answer_object_found": had_object}));
+                            if st.contract.extended() { break "ANSWER_REJECTED".to_string(); }
                             tw.emit("turn.control_decision", Some(turn), serde_json::json!({"decision": "FINAL"}));
                             // No answer object at all: keep the model's own text, as Build 2 does.
                             final_content = if had_object { final_text } else { candidate_final };
@@ -1636,6 +1688,7 @@ pub fn run_mission(
                             // Every submit is used: the text stands as written, as Build 2 keeps it.
                             tw.emit("turn.control_decision", Some(turn),
                                 serde_json::json!({"decision": "FINAL_ANSWER_SUBMIT_LIMIT", "code": code, "detail": detail}));
+                            if st.contract.extended() { break "ANSWER_REJECTED".to_string(); }
                             tw.emit("turn.control_decision", Some(turn), serde_json::json!({"decision": "FINAL"}));
                             final_content = candidate_final;
                             break "FINAL".to_string();
@@ -1754,7 +1807,8 @@ pub fn run_mission(
                 let obs = say(a, format!(
                     "[SYNTHETIC_OBSERVATION] OUTPUT_LIMIT: your last response was cut off at the output limit. Either continue it: start your reply with the line {CONTINUATION_PREFIX} and go on exactly where it stopped, without repeating anything; or write a shorter, complete final answer instead. Either way, end with any required report block and CONTROL: FINAL."
                 ), |c| if c {
-                    "[SYNTHETIC_OBSERVATION] OUTPUT_LIMIT: your last response was cut off at the output limit. Write less: state the findings, not your working, and deliver your answer with answer_submit.".to_string()
+                    format!("[SYNTHETIC_OBSERVATION] OUTPUT_LIMIT: your last response was cut off at the output limit after {} bytes. Write less: state the findings, not your working, and deliver your answer with answer_submit, keeping the answer object under {} bytes.",
+                        r.content.len(), answer_budget_bytes(a.num_predict, r.content.len()))
                 } else {
                     format!("[SYNTHETIC_OBSERVATION] OUTPUT_LIMIT: your last response was cut off at the output limit. Either continue it: start your reply with the line {CONTINUATION_PREFIX} and go on exactly where it stopped, without repeating anything; or write a shorter, complete final answer instead, with any required report block and no tool call.")
                 });
@@ -1783,7 +1837,7 @@ pub fn run_mission(
                 }
                 let obs = if a.native {
                     format!("[SYNTHETIC_OBSERVATION] OUTPUT_LIMIT: your last response was cut off at the output length limit before it finished. {}",
-                        if a.contract_active() { "Write less: state the findings, not your working, and deliver your answer with answer_submit." } else { "Write a shorter, complete final answer: conclusions and the evidence for them only, with any required report block and no tool call." })
+                        if a.contract_active() { format!("It was cut after {} bytes. Write less: state the findings, not your working, and deliver your answer with answer_submit, keeping the answer object under {} bytes.", r.content.len(), answer_budget_bytes(a.num_predict, r.content.len())) } else { "Write a shorter, complete final answer: conclusions and the evidence for them only, with any required report block and no tool call.".to_string() })
                 } else if build1 && r.done_reason == "length" {
                     "[SYNTHETIC_OBSERVATION] OUTPUT_LIMIT: your last response was cut off at the output length limit before it finished. Write a shorter, complete final answer: conclusions and the evidence for them only, not your reasoning (put any required report block before the control line), ending with CONTROL: FINAL.".to_string()
                 } else {
@@ -1817,6 +1871,11 @@ pub fn run_mission(
         }
     }
 
+    if stop_reason == "ANSWER_REJECTED" {
+        final_content.clear();
+        tw.emit("turn.control_decision", Some(turn), serde_json::json!({"decision":"ANSWER_REJECTED"}));
+    }
+
     if let Err(e) = session.finish(
         &messages,
         &executed_ids,
@@ -1843,7 +1902,7 @@ pub fn run_mission(
         "ITERATION_LIMIT" => 30,
         "UNSUPPORTED_ACTION_LIMIT" => 31,
         "MALFORMED_CONTROL_LIMIT" => 32,
-        "TOOL_REJECTION_LIMIT" => 33,
+        "TOOL_REJECTION_LIMIT" | "ANSWER_REJECTED" => 33,
         "CONTEXT_BUDGET_EXCEEDED" => 34,
         s if s.starts_with("ERROR:") => 70,
         _ => 70,

@@ -64,7 +64,16 @@ fn is_staged_path(s: &str) -> bool {
     }
 }
 
-/// Read the task's answer contract. Only config v2 (Build 1 and later) has one.
+/// Refuse to silently disable explicit validation when contract parsing fails.
+pub fn requests_validation(task: &str) -> bool {
+    task.lines().filter_map(|l| l.trim_start().strip_prefix(CONTRACT_PREFIX)).any(|line| {
+        match serde_json::from_str::<Value>(line) {
+            Ok(v) => v.get("checks").is_some() || v.get("record").is_some(),
+            Err(_) => line.contains("\"checks\"") || line.contains("\"record\""),
+        }
+    })
+}
+
 pub fn contract_status(task: &str, fc: &FinalContract) -> ContractStatus {
     if !crate::features::build1() {
         return ContractStatus::Absent;
@@ -139,8 +148,32 @@ fn report_values(fc: &FinalContract) -> Result<(String, String), String> {
 /// The system-prompt lines for the two tools (empty unless the contract is active).
 pub fn guide(status: &ContractStatus) -> String {
     let ContractStatus::Active(c) = status else { return String::new() };
+    let mut hints = String::new();
+    if let Some(rule) = c.checks.as_ref().and_then(|v| v.get("line_count")) {
+        let example = serde_json::json!({
+            "tool":"answer.submit",
+            "args":{"answer":{"summary":"0","findings":[{
+                "claim":"0","source":rule["source"],"evidence":"",
+                "count":{"text":rule["text"],"lines":0}
+            }]}},
+            "request_id":"submit-1"
+        });
+        let instruction = "Count each source line containing the exact configured text once. Use the provided source if included. Otherwise read the staged path, never the source ID. Replace all three zeros with your result. Keep lines an integer and both other numbers strings. The nested count object is mandatory.";
+        if !crate::features::native() {
+            return format!("\n\nANSWER TOOLS: {instruction} Submit the complete answer on one line using this template. If refused, correct it and resubmit within {MAX_SUBMITS} attempts.\nTOOL_REQUEST: {example}{}", budget_line(c, TOOL_SUBMIT));
+        }
+        hints.push_str(&format!("\n{instruction} Example answer_submit arguments: {}", example["args"]));
+    }
+    if c.record.is_some() {
+        hints.push_str(r#"
+Use flat rows with field and Boolean stated. Example only for a missing phone: {"summary":"missing","fields":[{"field":"phone","stated":false,"value":"","section":"","quote":""}]}. For present fields use stated:true. Replace phone with the requested field."#);
+        if !crate::features::native() {
+            hints.push_str(r#"
+Example envelope: TOOL_REQUEST: {"tool":"answer.submit","args":{"answer":{"summary":"missing","fields":[{"field":"phone","stated":false,"value":"","section":"","quote":""}]}},"request_id":"submit-1"}"#);
+        }
+    }
     if crate::features::native() {
-        return guide_native(c);
+        return guide_native(c) + &hints;
     }
     let mut s = String::from("\n\nANSWER TOOLS (this task has an answer contract; they work only on your answer and the approved files):\n");
     if c.evidence {
@@ -149,11 +182,42 @@ pub fn guide(status: &ContractStatus) -> String {
         ));
     }
     s.push_str(&format!(
-        "- answer.submit {{\"answer\": {{...}}}}: hands in your answer object, the JSON object the task asks for. The harness checks it as the bridge will. If it is accepted the session ends there and the harness writes the final text and the report block itself. If not, you get the bridge's reasons: fix them and submit again ({MAX_SUBMITS} submits in all; after the last one the session ends with that answer).\n\
+        "- answer.submit {{\"answer\": {{...}}}}: hands in your answer object, the JSON object the task asks for. The harness checks the configured rules. If it is accepted the session ends there and the harness writes the final text and the report block itself. If not, you get the reasons: fix them and submit again ({MAX_SUBMITS} submits in all; a rejected final attempt ends the session).\n\
 Deliver your answer with answer.submit instead of writing the answer JSON and the report block as text. Put the whole TOOL_REQUEST on one line. evidence.check calls may share a response with read calls (up to 4 calls in all); answer.submit always goes in a response of its own.\n\
 Example: TOOL_REQUEST: {{\"tool\":\"answer.submit\",\"args\":{{\"answer\":{{\"summary\":\"...\",\"findings\":[...]}}}},\"request_id\":\"submit-1\"}}"
     ));
+    s.push_str(record_guide(c));
+    s.push_str(&hints);
+    s.push_str(&budget_line(c, TOOL_SUBMIT));
     s
+}
+
+fn record_guide(c: &AnswerContract) -> &'static str {
+    let Some(record) = c.record.as_ref() else {
+        return "";
+    };
+    if record.has_defined_fields() {
+        return "\nSOURCE RECORD: Follow the operator's field definitions and the task's quote instructions. \
+         For a calculated date, value is one [[N days before <date>]] or [[N days after <date>]] token by itself. \
+         For a notice deadline in a window, use the latest permitted date. If a field is absent, use stated=false \
+         and leave its value, section and quote empty. The harness lists unused section numbers in the summary.";
+    }
+    "\nSOURCE RECORD: Copy the supporting quote first, then copy an exact phrase from that quote into value. \
+     Keep any interpretation in summary. For a calculated date, value is one [[N days before <date>]] or \
+     [[N days after <date>]] token by itself. For a notice deadline in a window, use the latest permitted date. \
+     If the source does not state the field, use stated=false and leave value, section and quote empty."
+}
+
+/// SUBMIT_CHECKS_V1 (answer budget): one line telling the model how large its answer object can be.
+fn budget_line(c: &AnswerContract, tool: &str) -> String {
+    if !c.extended() || c.budget_bytes == 0 {
+        return String::new();
+    }
+    format!(
+        "\nANSWER SIZE: your output limit cuts a response off at about {} bytes, so keep the answer object you pass to {tool} under {} bytes: one sentence per finding, one-line evidence quotes, no working shown.",
+        c.budget_bytes.saturating_mul(2),
+        c.budget_bytes
+    )
 }
 
 /// Build 3.6: the answer tools' guide for native tool calling (no TOOL_REQUEST wording).
@@ -165,9 +229,11 @@ fn guide_native(c: &AnswerContract) -> String {
         ));
     }
     s.push_str(&format!(
-        "- answer_submit {{\"answer\": {{...}}}}: hands in your answer object, the JSON object the task asks for. The harness checks it as the bridge will. If it is accepted the session ends there and the harness writes the final text and the report block itself. If not, you get the bridge's reasons: fix them and submit again ({MAX_SUBMITS} submits in all; after the last one the session ends with that answer).\n\
+        "- answer_submit {{\"answer\": {{...}}}}: hands in your answer object, the JSON object the task asks for. The harness checks the configured rules. If it is accepted the session ends there and the harness writes the final text and the report block itself. If not, you get the reasons: fix them and submit again ({MAX_SUBMITS} submits in all; a rejected final attempt ends the session).\n\
 Deliver your answer with answer_submit instead of writing the answer JSON and the report block as text. evidence_check calls may share a response with read calls (up to 4 calls in all); answer_submit always goes in a response of its own."
     ));
+    s.push_str(record_guide(c));
+    s.push_str(&budget_line(c, "answer_submit"));
     s
 }
 
@@ -266,7 +332,7 @@ impl AnswerState {
 
     /// The approved copies, read once from the sandbox; each must hash to the name it is staged under.
     fn texts(&mut self, auth: &AuthorityContext) -> Result<BTreeMap<String, String>, String> {
-        if self.texts.is_none() {
+        if self.texts.is_none() || self.contract.extended() {
             let mut out = BTreeMap::new();
             let mut err = None;
             for (sid, rel) in &self.contract.sources {
@@ -275,6 +341,10 @@ impl AnswerState {
                         let want = &rel["staged/".len()..rel.len() - ".snapshot".len()];
                         if crate::audit::sha256_bytes(&bytes) != want {
                             err = Some(format!("the staged copy of {sid} does not match its SHA-256"));
+                            break;
+                        }
+                        if self.contract.extended() && std::str::from_utf8(&bytes).is_err() {
+                            err = Some(format!("the staged copy of {sid} is not UTF-8"));
                             break;
                         }
                         out.insert(sid.clone(), String::from_utf8_lossy(&bytes).into_owned());
@@ -343,23 +413,7 @@ impl AnswerState {
         }
         self.submits_used += 1;
         let mut answer = answer;
-        let mut contract = self.contract.clone();
-        let mut note = None;
-        let texts = if contract.evidence {
-            match self.texts(auth) {
-                Ok(t) => t,
-                Err(e) => {
-                    contract.evidence = false;
-                    note = Some(format!("findings not checked: {e}"));
-                    BTreeMap::new()
-                }
-            }
-        } else {
-            BTreeMap::new()
-        };
-        let problems = checker::submit_problems(&mut answer, &contract, &texts);
-        // The bridge checks findings against its own copies; when the session's could not be read the
-        // answer is not blocked on them, and the result says so.
+        let (problems, note) = self.problems_of(&mut answer, auth);
         self.last_note = note;
         if problems.is_empty() {
             return Ok(Submit::Accepted { final_text: self.render_final(&answer) });
@@ -379,10 +433,14 @@ impl AnswerState {
     pub fn problems_of(&mut self, answer: &mut Value, auth: &AuthorityContext) -> (Vec<String>, Option<String>) {
         let mut contract = self.contract.clone();
         let mut note = None;
-        let texts = if contract.evidence {
+        let texts = if contract.evidence || contract.record.is_some() {
             match self.texts(auth) {
                 Ok(t) => t,
+                Err(e) if contract.extended() => {
+                    return (vec![format!("approved evidence cannot be checked: {e}")], None);
+                }
                 Err(e) => {
+                    // The bridge still checks legacy findings against its own copies.
                     contract.evidence = false;
                     note = Some(format!("findings not checked: {e}"));
                     BTreeMap::new()

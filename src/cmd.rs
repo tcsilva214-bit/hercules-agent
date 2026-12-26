@@ -1513,24 +1513,55 @@ mod tests {
         assert_eq!(utc(951_782_400), "2000-02-29 00:00");
     }
 
-    /// Live (non-zombie) processes whose command line contains `marker`.
-    /// Zombies are dead: some container inits never reap orphans; launchd does.
-    fn live_with_marker(marker: &str) -> Vec<String> {
-        let ps = Command::new("/bin/ps").args(["-eo", "stat=,args="]).output().unwrap();
-        String::from_utf8_lossy(&ps.stdout)
-            .lines()
-            .filter(|l| l.contains(marker) && !l.trim_start().starts_with('Z') && !l.contains("ps -eo"))
-            .map(str::to_string)
-            .collect()
+    // Each child writes one byte, then keeps the FIFO open until it exits.
+    // EOF proves every writer closed. A live child yields WouldBlock, even if
+    // it redirected stdout and stderr. No process listing or PID reuse race.
+    struct ChildProbe {
+        dir: PathBuf,
+        reader: std::fs::File,
+    }
+
+    impl ChildProbe {
+        fn new(label: &str) -> Self {
+            use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+            let dir = std::env::temp_dir().join(format!("hercules-probe-{}-{label}", std::process::id()));
+            std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+            let fifo = dir.join("alive");
+            use std::os::unix::ffi::OsStrExt;
+            let path = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+            assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+            let reader = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(fifo).unwrap();
+            Self { dir, reader }
+        }
+
+        fn assert_exited(&mut self, count: usize) {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            let mut started = Vec::new();
+            loop {
+                match self.reader.read_to_end(&mut started) {
+                    Ok(_) => break,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(e) => panic!("child pipe still open or failed: {e}"),
+                }
+            }
+            assert_eq!(started, vec![b'x'; count], "all test children must start");
+        }
+    }
+
+    impl Drop for ChildProbe {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.dir); }
     }
 
     #[test]
     fn runner_timeout_kills_whole_group() {
+        let mut probe = ChildProbe::new("timeout");
         let t0 = Instant::now();
         let e = spawn_capped(
             Path::new("/bin/sh"),
-            &a(&["-c", "sleep 31.1 & sleep 31.1 & wait"]),
-            Path::new("/"),
+            &a(&["-c", "(printf x >&3; exec sleep 31) 3>alive & (printf x >&3; exec sleep 31) 3>alive & wait"]),
+            &probe.dir,
             &[("PATH", "/usr/bin:/bin".into())],
             Duration::from_secs(1),
         )
@@ -1538,9 +1569,7 @@ mod tests {
         .expect("must time out");
         assert_eq!(e.code, "CAPABILITY_TIMEOUT");
         assert!(t0.elapsed() < Duration::from_secs(5));
-        std::thread::sleep(Duration::from_millis(150));
-        let live = live_with_marker("sleep 31.1");
-        assert!(live.is_empty(), "grandchildren must be killed: {live:?}");
+        probe.assert_exited(2);
     }
 
     #[test]
@@ -1582,11 +1611,12 @@ mod tests {
 
     #[test]
     fn runner_leaves_no_background_children() {
+        let mut probe = ChildProbe::new("background");
         let t0 = Instant::now();
         let (code, _, _, _, _) = spawn_capped(
             Path::new("/bin/sh"),
-            &a(&["-c", "sleep 32.2 >/dev/null 2>&1 & echo started"]),
-            Path::new("/"),
+            &a(&["-c", "(printf x >&3; : >ready; exec sleep 32) 3>alive >/dev/null 2>&1 & while [ ! -f ready ]; do sleep 0.01; done; echo started"]),
+            &probe.dir,
             &[("PATH", "/usr/bin:/bin".into())],
             Duration::from_secs(5),
         )
@@ -1594,9 +1624,7 @@ mod tests {
         .unwrap();
         assert_eq!(code, 0);
         assert!(t0.elapsed() < Duration::from_secs(4), "must not wait for the background child");
-        std::thread::sleep(Duration::from_millis(150));
-        let live = live_with_marker("sleep 32.2");
-        assert!(live.is_empty(), "orphaned child survived: {live:?}");
+        probe.assert_exited(1);
     }
 
     #[test]

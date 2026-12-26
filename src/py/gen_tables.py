@@ -1,5 +1,5 @@
 """Generate Python-compatible character tables for HERCULES Build 3's checker (src/pychar.rs).
-Run with the hub's Python version (3.14). Output is deterministic."""
+Run with Python 3.14 (Unicode 16.0). Output is deterministic."""
 import re, sys, unicodedata
 
 def ranges(pred):

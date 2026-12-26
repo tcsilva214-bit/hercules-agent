@@ -2102,7 +2102,7 @@ receipt: None,
                         Err(e) => Err(e),
                         Ok(crate::answer::Submit::Accepted { final_text }) => {
                             session_end = Some(SessionEnd { final_text, decision: "FINAL_BY_ANSWER_SUBMIT", problems: vec![] });
-                            let mut v = serde_json::json!({"accepted": true, "detail": "the answer meets every check the bridge runs; the session ends here and the harness writes the final text and the report block"});
+                            let mut v = serde_json::json!({"accepted": true, "detail": "the answer passed the active submission checks; the session ends here and the harness writes the final text and the report block"});
                             if let Some(n) = st.last_note.take() {
                                 v["note"] = n.into();
                             }
@@ -2119,7 +2119,7 @@ receipt: None,
                         Ok(crate::answer::Submit::Exhausted { final_text, problems }) => {
                             session_end = Some(SessionEnd { final_text, decision: "FINAL_ANSWER_SUBMIT_LIMIT", problems: problems.clone() });
                             Ok(serde_json::json!({"accepted": false, "problems": problems, "attempts_left": 0,
-                                "detail": "that was the last submit: the session ends with this answer and the bridge will judge it"}))
+                                "detail": "submit limit reached, answer rejected"}))
                         }
                     },
                 };

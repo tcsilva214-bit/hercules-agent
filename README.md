@@ -2,11 +2,9 @@
 
 **A local agent harness that can prove what it did.**
 
-> **Early-stage open-source developer project.** HERCULES includes signed runs, a read-only MCP
-> server and an approval-gated write lane. Its first tagged developer release is `v0.1.0`. Until that
-> tag and its signed assets are published, use the source build and demo rather than the release install
-> links below. Interfaces, configuration keys and output schemas may change. See [SECURITY.md](SECURITY.md)
-> for security reporting and version support. Issues and questions are welcome; support is best effort.
+> **HERCULES v0.2.0** · Source builds are available immediately. Release links require published signed assets.
+> For new answer checks and offline review, [try the source build](#try-v020-locally).
+> See [SECURITY.md](SECURITY.md) for reporting and version support.
 
 HERCULES runs a language model in a bounded loop on your own machine and lets it inspect files and run a
 small set of read-only commands. Everything it does goes through the harness: model output is only data
@@ -19,7 +17,40 @@ can check it later, offline, and detect an edit to any of them.
 It is written in Rust with three dependencies (`serde_json`, `libc`, and `ed25519-dalek` for signatures)
 and talks to Ollama or any OpenAI-compatible server (llama.cpp, vLLM, oMLX, ...).
 
-## Install
+HERCULES supports [optional answer checks and independent review](docs/REVIEW.md).
+A reviewer can sign an assessment of a completed mission without granting permission to change files. The documentation links and examples below refer to the full source tree.
+
+## Try v0.2.0 locally
+
+From the source root, use Rust with Cargo and Python 3. The first build needs access to the locked crates or a populated Cargo cache. This example installs into a new directory and uses synthetic inputs. It needs no running model, network listener, signing keys or administrator access.
+
+```sh
+preview=$(mktemp -d) &&
+cargo install --locked --path . --root "$preview" &&
+h="$preview/bin/hercules-agent" &&
+"$h" --version &&
+python3 examples/answer_checks.py "$h" &&
+python3 tests/checker/portable.py "$h"
+```
+
+The version line starts with `hercules-agent 0.2.0`. Keep the source digest when comparing builds. The remaining output should be
+
+```text
+accept counted lines
+accept quotation alone
+reject quotation under count rule
+accept missing email
+reject string instead of boolean
+PASS 30 standalone validation cases
+```
+
+The two rejections are expected. A matching quotation establishes that the text exists. The optional count rule also requires an independently recounted total. A record uses a JSON Boolean for `stated`.
+
+The checker tests policy against supplied text. For a signed mission, use staged snapshots and the [answer contract and offline review guide](docs/REVIEW.md). See [migration from v0.1.0](docs/MIGRATION.md) and the [changelog](CHANGELOG.md). The build stays in `$preview` and leaves the default installation unchanged.
+
+## Install v0.2.0
+
+Use these commands once the v0.2.0 release assets are published. Until then, use the source build above.
 
 For macOS (Apple silicon, Intel) and Linux (x86_64, arm64; static binaries). `install.sh` installs
 `hercules-agent` into `~/.local/bin` without `sudo`, and only after two checks: `SHA256SUMS.sig` must verify
@@ -32,7 +63,7 @@ signature and the checksum both pass (in an empty folder, since it downloads thr
 ```sh
 (
   set -eu
-  base=https://github.com/tcsilva214-bit/hercules-agent/releases/download/v0.1.0
+  base=https://github.com/tcsilva214-bit/hercules-agent/releases/download/v0.2.0
   curl -fsSL -O "$base/install.sh" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.sig"
   printf 'hercules-release namespaces="hercules-release" %s\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGGEtzV1iGZzz9V8O8IrhVDvK47ynA6Vi/ZAUOvb4QVT' > allowed_signers
   ssh-keygen -Y verify -f allowed_signers -I hercules-release -n hercules-release -s SHA256SUMS.sig < SHA256SUMS
@@ -47,7 +78,7 @@ signature and the checksum both pass (in an empty folder, since it downloads thr
 anything is checked; it then checks everything it downloads):
 
 ```sh
-curl -fsSL https://github.com/tcsilva214-bit/hercules-agent/releases/download/v0.1.0/install.sh | sh
+curl -fsSL https://github.com/tcsilva214-bit/hercules-agent/releases/download/v0.2.0/install.sh | sh
 ```
 
 The script does nothing until its last line, so a download cut off midway runs nothing and installs nothing.
@@ -55,7 +86,7 @@ A failed download can still leave the pipe's exit status at 0, though, so check 
 prints at the end. With Rust installed, build from source instead:
 
 ```sh
-cargo install --locked --git https://github.com/tcsilva214-bit/hercules-agent --tag v0.1.0 hercules-agent
+cargo install --locked --git https://github.com/tcsilva214-bit/hercules-agent --tag v0.2.0 hercules-agent
 ```
 
 Release key (SSH Ed25519), fingerprint `SHA256:xRDUi2ZT2xlMizPQIEi12VhRJsv8tJ1L9aGK06dwYRA`:
@@ -64,13 +95,15 @@ Release key (SSH Ed25519), fingerprint `SHA256:xRDUi2ZT2xlMizPQIEi12VhRJsv8tJ1L9
 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGGEtzV1iGZzz9V8O8IrhVDvK47ynA6Vi/ZAUOvb4QVT hercules-release
 ```
 
-To check an archive by hand, after the signature check above:
+After verifying the signature, download the archive into the same directory. This example uses Apple silicon. Substitute your archive filename for other targets.
 
 ```sh
-shasum -a 256 -c --ignore-missing SHA256SUMS
-gh attestation verify hercules-agent-v0.1.0-<target>.tar.gz -R tcsilva214-bit/hercules-agent \
+archive=hercules-agent-v0.2.0-aarch64-apple-darwin.tar.gz
+test -f "$archive" &&
+awk -v name="$archive" '$2 == name {print}' SHA256SUMS | shasum -a 256 -c - &&
+gh attestation verify "$archive" -R tcsilva214-bit/hercules-agent \
   --signer-workflow github.com/tcsilva214-bit/hercules-agent/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners
+  --source-ref refs/tags/v0.2.0 --deny-self-hosted-runners
 ```
 
 What a release proves, and what it doesn't:
@@ -88,15 +121,14 @@ What a release proves, and what it doesn't:
   the key's SHA-256 above, the attestations and the reproducible macOS build are there to cross-check. The
   quick install also trusts the script it runs, as described above.
 
-The binaries are not Apple-notarized. That does not matter for an install with `curl`, but a binary
-downloaded with a browser needs `xattr -d com.apple.quarantine hercules-agent`.
+The macOS binaries are not Apple-notarized. If macOS blocks a downloaded binary, check the signed checksum and provenance first. The source build above is another way to evaluate the preview.
 
-## See it in 30 seconds
+## Run the signed mission demo
 
 No model needed: the demo uses a scripted stand-in model on localhost. From a clone of this repository:
 
 ```sh
-cargo build --release
+cargo build --release --locked
 python3 examples/demo.py target/release/hercules-agent
 ```
 
@@ -167,12 +199,16 @@ breaks at the edited line, and the signed statement no longer matches the files.
 
 ## Use it with a real model
 
-With `hercules-agent` installed (built from source, use `target/release/hercules-agent` instead):
+Use an installed binary and a local model server. The following example assumes the installed command is on PATH. For the source build, use `"$h"` in its place. Create the key pair once in a private directory outside your model roots.
 
 ```sh
 mkdir -p ~/.hercules-keys && hercules-agent keygen --out ~/.hercules-keys
-curl -fsSL -o hercules.conf https://raw.githubusercontent.com/tcsilva214-bit/hercules-agent/v0.1.0/examples/hercules.conf.example
-# then set root.code and sign.key_file in hercules.conf to real absolute paths
+curl -fsSL -o hercules.conf https://raw.githubusercontent.com/tcsilva214-bit/hercules-agent/v0.2.0/examples/hercules.conf.example
+```
+
+Edit `root.code` and `sign.key_file` in `hercules.conf` to use real absolute paths. Set the model and endpoint for your server. This example uses the model name `qwen3:8b`. Start with a fresh run directory.
+
+```sh
 hercules-agent inspect config --config hercules.conf
 hercules-agent doctor --config hercules.conf
 mkdir -p run/sandbox
@@ -208,15 +244,20 @@ they go into a proposal folder outside every root. What the model reads through 
 (`git` reads the originals). At the end of the run HERCULES writes a changeset: each file's base and new
 SHA-256 and a unified diff, bound by the run's signature.
 
-Your files change only when you apply the changeset you reviewed:
+Set `proposal` to the absolute directory of the session you reviewed. Review the signed changeset and its diff before authorizing a change. Set `approval` yourself to at least the first 16 hexadecimal characters of the reviewed changeset SHA-256. Run this command only when you intend to change the files.
 
 ```sh
-hercules-agent change apply --config hercules.conf --proposal /abs/dir/<session id> \
-  --approve <first 16+ hex of the changeset's SHA-256>
-hercules-agent change rollback --config hercules.conf --proposal /abs/dir/<session id>
-hercules-agent change recover --config hercules.conf --proposal /abs/dir/<session id>   # after a crash
-hercules-agent change verify --proposal /abs/dir/<session id> --pubkey ~/.hercules-keys/signing.pub
+hercules-agent change apply --config hercules.conf --proposal "${proposal:?Set the reviewed proposal directory}" \
+  --approve "${approval:?Set the reviewed changeset digest prefix}"
 ```
+
+Choose the command that matches the state of that proposal. These are separate operations.
+
+| Goal | Command |
+|---|---|
+| Verify the change record | `hercules-agent change verify --proposal "$proposal" --pubkey ~/.hercules-keys/signing.pub` |
+| Undo a completed application | `hercules-agent change rollback --config hercules.conf --proposal "$proposal"` |
+| Recover after an interrupted application | `hercules-agent change recover --config hercules.conf --proposal "$proposal"` |
 
 Apply checks the signed run, and refuses if any file's content or permissions changed since the proposal.
 Before it changes anything it reads and checks every proposed file, keeps a backup and writes a journal
@@ -295,15 +336,15 @@ HERCULES cannot sanitize that.
 ## Tests
 
 ```sh
-cargo test --release                                          # unit tests
+cargo test --release --locked                                 # unit tests
+cargo build --release --locked                                # CLI for the checks below
+python3 examples/answer_checks.py target/release/hercules-agent
+python3 tests/checker/portable.py target/release/hercules-agent
 python3 tests/e2e/e2e.py target/release/hercules-agent        # end-to-end checks against a mock model
 python3 tests/install/test_install.py install.sh              # install.sh against a local mock release
 ```
 
-They run on macOS and Linux and need nothing outside this repository (the installer test also uses `ssh-keygen`
-and `curl`, which both systems ship). Any stable Rust builds and tests
-HERCULES; an exact, reproducible release build needs the compiler pinned in `RELEASE_RUSTC` (1.97.1)
-and is made with `scripts/build-release.sh`, which refuses any other version.
+Use macOS or Linux with Rust, Cargo and Python 3. The scripted server and installer tests require loopback access. The installer tests also use `ssh-keygen` and `curl`. For reproducible release builds, run `scripts/build-release.sh` with the compiler pinned in `RELEASE_RUSTC` (1.97.1).
 
 About the fixtures:
 
@@ -325,4 +366,4 @@ for the native tool-calling build are in [`docs/DESIGN_B36.md`](docs/DESIGN_B36.
 ## License
 
 Copyright 2026 The HERCULES authors. Licensed under Apache-2.0: see [LICENSE](LICENSE) and
-[NOTICE](NOTICE). To report a security problem, see [SECURITY.md](SECURITY.md).
+[NOTICE](NOTICE). Dependency and Rust library notices are in [THIRD_PARTY.txt](THIRD_PARTY.txt). To report a security problem, see [SECURITY.md](SECURITY.md).

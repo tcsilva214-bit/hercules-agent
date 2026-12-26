@@ -1,7 +1,7 @@
 #!/bin/sh
 # HERCULES installer. Installs the hercules-agent binary from one signed GitHub release.
 #
-#   curl -fsSL -o install.sh https://github.com/tcsilva214-bit/hercules-agent/releases/download/v0.1.0/install.sh
+#   curl -fsSL -o install.sh https://github.com/tcsilva214-bit/hercules-agent/releases/download/v0.2.0/install.sh
 #   sh install.sh                (or: sh install.sh --force, to replace a different installed version)
 #
 # The README shows how to check this script itself against the signed SHA256SUMS before running it. Piping it
@@ -19,7 +19,7 @@
 # Everything runs from main, called on the last line, so a partly downloaded script does nothing.
 set -eu
 
-VERSION="v0.1.0"
+VERSION="v0.2.0"
 REPO="tcsilva214-bit/hercules-agent"
 RELEASE_BASE="https://github.com/$REPO/releases/download/$VERSION"
 # The release signing key (SSH Ed25519), fingerprint SHA256:xRDUi2ZT2xlMizPQIEi12VhRJsv8tJ1L9aGK06dwYRA (also in the README).

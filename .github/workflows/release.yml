@@ -3,7 +3,7 @@ name: release
 # A pushed tag v* builds the release binaries and opens a DRAFT GitHub release with the archives,
 # install.sh and SHA256SUMS. Nothing is published here: the maintainer checks the macOS arm64 binary
 # against their own build, signs SHA256SUMS with the release key and publishes (scripts/sign-release.sh).
-# A tag with a suffix (v0.1.0-dryrun.1) is a dry run: it is marked pre-release and is deleted afterwards.
+# A tag with a suffix (v0.2.0-dryrun.1) is a dry run: it is marked pre-release and is deleted afterwards.
 
 on:
   push:
@@ -30,6 +30,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
       - name: Tag, crate version, installer and compiler agree
         run: |
           v=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
@@ -72,9 +74,10 @@ jobs:
           python3 tests/install/test_install.py install.sh
       - name: Package
         run: |
+          python3 scripts/check_notices.py
           n="hercules-agent-$GITHUB_REF_NAME-${{ matrix.target }}"
           mkdir -p "dist/$n"
-          cp "target/${{ matrix.target }}/release/hercules-agent" LICENSE NOTICE README.md "dist/$n/"
+          cp "target/${{ matrix.target }}/release/hercules-agent" LICENSE NOTICE THIRD_PARTY.txt README.md "dist/$n/"
           tar -C dist -czf "dist/$n.tar.gz" "$n"
           shasum -a 256 "target/${{ matrix.target }}/release/hercules-agent" "dist/$n.tar.gz" 2>/dev/null || sha256sum "target/${{ matrix.target }}/release/hercules-agent" "dist/$n.tar.gz"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
@@ -92,6 +95,8 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4.3.0
         with:
           path: dist
