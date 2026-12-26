@@ -4,45 +4,41 @@ For alternative licenses, the selected license text is included below.
 The Unicode notice also covers the generated character tables (Unicode 16.0).
 Copyright © 1991-2024 Unicode, Inc.
 Rust toolchain 1.97.1
-Dependency checksums SHA256 5b4fb640c92c8410f77d6e19d3cde64dd9403290190b62e77ad97362fc50d645
+Dependency checksums SHA256 b2aecb3fc39090e78d7f1a38ac95b614f0f83027a73f03bff39e9da523a6b76e
 base64ct-1.8.3 Apache-2.0 OR MIT
-block-buffer-0.10.4 MIT OR Apache-2.0
+block-buffer-0.12.3 MIT OR Apache-2.0
 cfg-if-1.0.5 MIT OR Apache-2.0
-const-oid-0.9.6 Apache-2.0 OR MIT
-cpufeatures-0.2.17 MIT OR Apache-2.0
-crypto-common-0.1.7 MIT OR Apache-2.0
-curve25519-dalek-4.1.3 BSD-3-Clause
+const-oid-0.10.3 Apache-2.0 OR MIT
+cpufeatures-0.3.2 MIT OR Apache-2.0
+crypto-common-0.2.2 MIT OR Apache-2.0
+curve25519-dalek-5.1.1 BSD-3-Clause
 curve25519-dalek-derive-0.1.1 MIT/Apache-2.0
-der-0.7.10 Apache-2.0 OR MIT
-digest-0.10.7 MIT OR Apache-2.0
-ed25519-2.2.3 Apache-2.0 OR MIT
-ed25519-dalek-2.2.0 BSD-3-Clause
-fiat-crypto-0.2.9 MIT OR Apache-2.0 OR BSD-1-Clause
-generic-array-0.14.7 MIT
-getrandom-0.2.17 MIT OR Apache-2.0
+der-0.8.3 Apache-2.0 OR MIT
+digest-0.11.3 MIT OR Apache-2.0
+ed25519-3.0.0 Apache-2.0 OR MIT
+ed25519-dalek-3.0.0 BSD-3-Clause
+fiat-crypto-0.3.0 MIT OR Apache-2.0 OR BSD-1-Clause
+hybrid-array-0.4.16 MIT OR Apache-2.0
 itoa-1.0.18 MIT OR Apache-2.0
 libc-0.2.189 MIT OR Apache-2.0
 memchr-2.8.3 Unlicense OR MIT
-pkcs8-0.10.2 Apache-2.0 OR MIT
+pkcs8-0.11.0 Apache-2.0 OR MIT
 proc-macro2-1.0.107 MIT OR Apache-2.0
 quote-1.0.47 MIT OR Apache-2.0
-rand_core-0.6.4 MIT OR Apache-2.0
 rustc_version-0.4.1 MIT OR Apache-2.0
 semver-1.0.28 MIT OR Apache-2.0
-serde-1.0.229 MIT OR Apache-2.0
-serde_core-1.0.229 MIT OR Apache-2.0
-serde_derive-1.0.229 MIT OR Apache-2.0
-serde_json-1.0.151 MIT OR Apache-2.0
-sha2-0.10.9 MIT OR Apache-2.0
-signature-2.2.0 Apache-2.0 OR MIT
-spki-0.7.3 Apache-2.0 OR MIT
+serde-1.0.230 MIT OR Apache-2.0
+serde_core-1.0.230 MIT OR Apache-2.0
+serde_derive-1.0.230 MIT OR Apache-2.0
+serde_json-1.0.157 MIT OR Apache-2.0
+sha2-0.11.3 MIT OR Apache-2.0
+signature-3.0.0 Apache-2.0 OR MIT
+spki-0.8.1 Apache-2.0 OR MIT
 subtle-2.6.1 BSD-3-Clause
 syn-2.0.119 MIT OR Apache-2.0
 syn-3.0.3 MIT OR Apache-2.0
 typenum-1.20.1 MIT OR Apache-2.0
 unicode-ident-1.0.24 (MIT OR Apache-2.0) AND Unicode-3.0
-version_check-0.9.5 MIT/Apache-2.0
-wasi-0.11.1+wasi-snapshot-preview1 Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
 zeroize-1.9.1 Apache-2.0 OR MIT
 zmij-1.0.23 MIT
 
@@ -77,9 +73,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-block-buffer-0.10.4 / LICENSE-MIT
+block-buffer-0.12.3 / LICENSE-MIT
 
-Copyright (c) 2018-2019 The RustCrypto Project Developers
+Copyright (c) 2018-2025 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -135,38 +131,12 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-const-oid-0.9.6 / LICENSE-MIT
+const-oid-0.10.3 / LICENSE-MIT
+cpufeatures-0.3.2 / LICENSE-MIT
+der-0.8.3 / LICENSE-MIT
+pkcs8-0.11.0 / LICENSE-MIT
 
-Copyright (c) 2020-2022 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
----
-cpufeatures-0.2.17 / LICENSE-MIT
-
-Copyright (c) 2020-2025 The RustCrypto Project Developers
+Copyright (c) 2020-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -193,9 +163,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-crypto-common-0.1.7 / LICENSE-MIT
+crypto-common-0.2.2 / LICENSE-MIT
 
-Copyright (c) 2021 RustCrypto Developers
+Copyright (c) 2021-2026 RustCrypto Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -222,10 +192,13 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-curve25519-dalek-4.1.3 / LICENSE
+curve25519-dalek-5.1.1 / LICENSE
 
 Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
 Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+Copyright (c) 2022-2026 Tony Arcieri. All rights reserved.
+Copyright (c) 2022-2026 Michael Rosenberg. All rights reserved.
+Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
 modification, are permitted provided that the following conditions are
@@ -254,56 +227,19 @@ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-========================================================================
-
-Portions of curve25519-dalek were originally derived from Adam Langley's
-Go ed25519 implementation, found at <https://github.com/agl/ed25519/>,
-under the following licence:
-
-========================================================================
-
-Copyright (c) 2012 The Go Authors. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-   * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
-   * Neither the name of Google Inc. nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
-IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
-TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
-OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
 ---
 curve25519-dalek-derive-0.1.1 / LICENSE-MIT
 itoa-1.0.18 / LICENSE-MIT
 proc-macro2-1.0.107 / LICENSE-MIT
 quote-1.0.47 / LICENSE-MIT
 semver-1.0.28 / LICENSE-MIT
-serde-1.0.229 / LICENSE-MIT
-serde_core-1.0.229 / LICENSE-MIT
-serde_derive-1.0.229 / LICENSE-MIT
-serde_json-1.0.151 / LICENSE-MIT
+serde-1.0.230 / LICENSE-MIT
+serde_core-1.0.230 / LICENSE-MIT
+serde_derive-1.0.230 / LICENSE-MIT
+serde_json-1.0.157 / LICENSE-MIT
 syn-2.0.119 / LICENSE-MIT
 syn-3.0.3 / LICENSE-MIT
 unicode-ident-1.0.24 / LICENSE-MIT
-wasi-0.11.1+wasi-snapshot-preview1 / LICENSE-MIT
 zmij-1.0.23 / LICENSE-MIT
 
 Permission is hereby granted, free of charge, to any
@@ -331,38 +267,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-der-0.7.10 / LICENSE-MIT
-pkcs8-0.10.2 / LICENSE-MIT
+digest-0.11.3 / LICENSE-MIT
 
-Copyright (c) 2020-2023 The RustCrypto Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
----
-digest-0.10.7 / LICENSE-MIT
-
+Copyright (c) 2017-2025 RustCrypto Developers
 Copyright (c) 2017 Artyom Pavlov
 
 Permission is hereby granted, free of charge, to any
@@ -390,10 +297,10 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-ed25519-2.2.3 / LICENSE-MIT
-signature-2.2.0 / LICENSE-MIT
+ed25519-3.0.0 / LICENSE-MIT
+signature-3.0.0 / LICENSE-MIT
 
-Copyright (c) 2018-2023 RustCrypto Developers
+Copyright (c) 2018-2026 RustCrypto Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -420,7 +327,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-ed25519-dalek-2.2.0 / LICENSE
+ed25519-dalek-3.0.0 / LICENSE
 
 Copyright (c) 2017-2019 isis agora lovecruft. All rights reserved.
 
@@ -452,7 +359,7 @@ NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
-fiat-crypto-0.2.9 / LICENSE-MIT
+fiat-crypto-0.3.0 / LICENSE-MIT
 
 The MIT License (MIT)
 
@@ -477,35 +384,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ---
-generic-array-0.14.7 / LICENSE
+hybrid-array-0.4.16 / LICENSE-MIT
 
-The MIT License (MIT)
-
-Copyright (c) 2015 Bartłomiej Kamiński
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
----
-getrandom-0.2.17 / LICENSE-MIT
-
-Copyright (c) 2018-2024 The rust-random Project Developers
-Copyright (c) 2014 The Rust Project Developers
+Copyright (c) 2022-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -586,36 +467,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ---
-rand_core-0.6.4 / LICENSE-MIT
-
-Copyright 2018 Developers of the Rand project
-Copyright (c) 2014 The Rust Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
-
----
 rustc_version-0.4.1 / LICENSE-MIT
 
 Copyright (c) 2016 The Rust Project Developers
@@ -645,11 +496,12 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-sha2-0.10.9 / LICENSE-MIT
+sha2-0.11.3 / LICENSE-MIT
 
-Copyright (c) 2006-2009 Graydon Hoare
-Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2016-2026 The RustCrypto Project Developers
 Copyright (c) 2016 Artyom Pavlov
+Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2006-2009 Graydon Hoare
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -676,9 +528,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ---
-spki-0.7.3 / LICENSE-MIT
+spki-0.8.1 / LICENSE-MIT
 
-Copyright (c) 2021-2023 The RustCrypto Project Developers
+Copyright (c) 2021-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -804,29 +656,6 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
-
----
-version_check-0.9.5 / LICENSE-MIT
-
-The MIT License (MIT)
-Copyright (c) 2017-2018 Sergio Benitez
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of
-this software and associated documentation files (the "Software"), to deal in
-the Software without restriction, including without limitation the rights to
-use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software is furnished to do so,
-subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
-COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
-IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
-CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 zeroize-1.9.1 / LICENSE-MIT
