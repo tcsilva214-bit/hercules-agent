@@ -8,6 +8,94 @@ Written in Rust, HERCULES combines permission-controlled execution, cryptographi
 
 HERCULES is designed for developers who need to inspect and verify agent behavior in research, software engineering and document analysis. A signature establishes the integrity of a run. The accuracy of a conclusion still depends on the evidence and the checks you choose.
 
+## Getting Started — Your First Mission
+
+**Find the retry limit in a sample project and verify the signed run.** HERCULES gives the model read-only access to a folder with one file. Your own project stays out of scope.
+
+```mermaid
+flowchart TD
+    U["You"] -->|Mission and permissions| H["HERCULES"]
+    H -->|Prompt and tool results| M["Local model"]
+    M -->|Requested actions and answer| H
+    H -->|Approved reads| F["Sample files"]
+    F -->|File contents| H
+    H -->|Signs the run| R["Answer and evidence"]
+    R --> V["Offline verifier"]
+    K["Trusted public key"] --> V
+    V -->|Integrity check| A["Match or mismatch"]
+```
+
+### 1. Choose a model
+
+On macOS or Linux, start [Ollama](https://ollama.com/download) locally and run `ollama list`. Use an installed model name exactly as shown. The example uses `qwen3:8b`. If you want that model and it is missing, run `ollama pull qwen3:8b` first.
+
+### 2. Paste this block into Bash or zsh
+
+Change the first line if you chose a different model. The block uses HERCULES v0.2.0 on your PATH when available. Otherwise it checks the installer against the published SHA-256 and installs a copy inside a new demo directory. The installer verifies the signed checksums and binary archive. You need `curl`, `ssh-keygen` and either `shasum` or `sha256sum` for that installation.
+
+```bash
+model=qwen3:8b
+(
+  set -eu
+  umask 077
+  demo=$(mktemp -d "$HOME/hercules-demo.XXXXXXXX")
+  printf 'Demo directory: %s\n' "$demo"
+  cd "$demo"
+  h=$(command -v hercules-agent || true)
+  if [ -z "$h" ] || ! "$h" --version | grep -q '^hercules-agent 0\.2\.0 '; then
+    base=https://github.com/tcsilva214-bit/hercules-agent/releases/download/v0.2.0
+    curl -fsSL "$base/install.sh" -o install.sh
+    expected=83b1d90e9aa4f7fed64bc3def79781e9eca92a844df7bac3c208c3f4903d6419
+    actual=$(shasum -a 256 install.sh 2>/dev/null || sha256sum install.sh)
+    [ "${actual%% *}" = "$expected" ] || { echo "Installer checksum mismatch"; exit 1; }
+    mkdir bin
+    HERCULES_INSTALL_DIR="$demo/bin" sh install.sh
+    h="$demo/bin/hercules-agent"
+  fi
+
+  mkdir project keys run run/sandbox
+  printf 'RETRY_LIMIT = 3\nTIMEOUT_SECONDS = 20\n' > project/config.py
+  "$h" keygen --out "$demo/keys"
+  cat > hercules.conf <<CONFIG
+config_version = 2
+provider.kind = ollama
+provider.endpoint = http://127.0.0.1:11434
+model.default = $model
+model.context_length = 8192
+agent.max_iterations = 8
+agent.request_timeout_seconds = 180
+root.code = read:$demo/project
+sign.key_file = $demo/keys/signing.key
+CONFIG
+
+  "$h" run --mission --config hercules.conf --model "$model" \
+    --roots code --sandbox-root "$demo/run/sandbox" \
+    --task "Use fs.read on $demo/project/config.py. What is the retry limit? Quote the exact line and name the file." \
+    --transcript run/t.ndjson --final-output run/final.txt \
+    --evidence run/manifest.json --evidence-report run/evidence.json \
+    --attestation run/attestation.json
+
+  "$h" attest verify --pubkey keys/signing.pub \
+    --attestation run/attestation.json --transcript run/t.ndjson \
+    --final run/final.txt --report run/evidence.json --manifest run/manifest.json
+  cat run/final.txt
+  printf '\nEvidence report\n'
+  cat run/evidence.json
+)
+```
+
+### 3. Check the result
+
+Look for three things in the output.
+
+- **Integrity** — `ATTEST_VERIFY MATCH` means the signed artifacts passed verification.
+- **Evidence** — Check that `paths_inspected` includes `config.py` and the report records a successful read.
+- **Answer** — The model should quote `RETRY_LIMIT = 3`. The value `20` is the timeout in seconds. A valid signature alone cannot tell you whether the model chose correctly.
+
+The directory printed at the start contains the sample project, configuration, keys and run artifacts. Keep `keys/signing.key` private. To let someone verify the run offline, share the intact `run/` files and give them the trusted `keys/signing.pub` separately. If the mission stops early, check that Ollama is running and that the model name matches `ollama list`.
+
+**[Explore eight sample missions](docs/MISSIONS.md)** — Count log errors, check a release, compare quotes, extract deadlines or verify a draft against its sources. Start with an offline example or run a signed mission against your own files.
+
 ## Engineering credentials
 
 | v0.2.0 | Verified details |
@@ -23,8 +111,6 @@ HERCULES is designed for developers who need to inspect and verify agent behavio
 | License | Apache 2.0 |
 
 **The model proposes. The harness enforces. The evidence can be independently verified.**
-
-**[Explore eight sample missions](docs/MISSIONS.md)** — Count log errors, check a release, compare quotes, extract deadlines or verify a draft against its sources. Start with an offline example or run a signed mission against your own files.
 
 See the [v0.2.0 release](https://github.com/tcsilva214-bit/hercules-agent/releases/tag/v0.2.0), [answer checks and independent review](docs/REVIEW.md) and [security policy](SECURITY.md).
 
