@@ -1,26 +1,32 @@
 # HERCULES
 
-**A local agent harness that can prove what it did.**
+**A verifiable execution harness for AI agents.**
 
-> **HERCULES v0.2.0** · Source builds are available immediately. Release links require published signed assets.
-> For new answer checks and offline review, [try the source build](#try-v020-locally).
-> See [SECURITY.md](SECURITY.md) for reporting and version support.
+Like other agent harnesses, HERCULES connects language models to tools, files and commands so they can complete tasks. What distinguishes HERCULES is what you can verify afterward. An independent reviewer can check which tools ran, what evidence the agent accessed, whether its answer met the configured requirements and whether anyone altered the signed records.
 
-HERCULES runs a language model in a bounded loop on your own machine and lets it inspect files and run a
-small set of read-only commands. Everything it does goes through the harness: model output is only data
-until it passes the exact tool protocol, schema validation and an authority decision. Every tool call gets
-a receipt. When the run ends, HERCULES writes an evidence report built only from those receipts and the
-final answer. Every transcript line is chained to the one before it, and the run ends with an Ed25519
-signature over one statement that binds the chain to every file the run wrote. Anyone with the public key
-can check it later, offline, and detect an edit to any of them.
+Written in Rust, HERCULES combines permission-controlled execution, cryptographically signed transcripts, evidence-backed answer validation, bounded error recovery and independently signed review. It works with Ollama and OpenAI-compatible servers, exposes read-only tools through MCP and provides an approval-gated write system with rollback.
 
-It is written in Rust with three dependencies (`serde_json`, `libc`, and `ed25519-dalek` for signatures)
-and talks to Ollama or any OpenAI-compatible server (llama.cpp, vLLM, oMLX, ...).
+HERCULES is designed for developers who need to inspect and verify agent behavior in research, software engineering and document analysis. A signature establishes the integrity of a run. The accuracy of a conclusion still depends on the evidence and the checks you choose.
 
-HERCULES supports [optional answer checks and independent review](docs/REVIEW.md).
-A reviewer can sign an assessment of a completed mission without granting permission to change files. The documentation links and examples below refer to the full source tree.
+## Engineering credentials
+
+| v0.2.0 | Verified details |
+|---|---|
+| Implementation | Rust |
+| Direct dependencies | 3 (`serde_json`, `libc`, `ed25519-dalek`) |
+| Unit tests | 140 passing |
+| End-to-end checks | 477 passing |
+| Execution integrity | Ed25519 signatures and hash-chained transcripts |
+| Build reproducibility | Byte-identical macOS ARM64 rebuild |
+| Supply chain | Signed checksums and GitHub build attestations for all four archives |
+| Platforms | macOS and Linux on ARM64 and x86_64 |
+| License | Apache 2.0 |
+
+**The model proposes. The harness enforces. The evidence can be independently verified.**
 
 **[Explore eight sample missions](docs/MISSIONS.md)** — Count log errors, check a release, compare quotes, extract deadlines or verify a draft against its sources. Start with an offline example or run a signed mission against your own files.
+
+See the [v0.2.0 release](https://github.com/tcsilva214-bit/hercules-agent/releases/tag/v0.2.0), [answer checks and independent review](docs/REVIEW.md) and [security policy](SECURITY.md).
 
 ## Try v0.2.0 locally
 
