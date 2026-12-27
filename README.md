@@ -20,6 +20,8 @@ and talks to Ollama or any OpenAI-compatible server (llama.cpp, vLLM, oMLX, ...)
 HERCULES supports [optional answer checks and independent review](docs/REVIEW.md).
 A reviewer can sign an assessment of a completed mission without granting permission to change files. The documentation links and examples below refer to the full source tree.
 
+**[Explore eight sample missions](docs/MISSIONS.md)** — Count log errors, check a release, compare quotes, extract deadlines or verify a draft against its sources. Start with an offline example or run a signed mission against your own files.
+
 ## Try v0.2.0 locally
 
 From the source root, use Rust with Cargo and Python 3. The first build needs access to the locked crates or a populated Cargo cache. This example installs into a new directory and uses synthetic inputs. It needs no running model, network listener, signing keys or administrator access.
