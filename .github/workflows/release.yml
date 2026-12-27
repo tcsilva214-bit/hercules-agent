@@ -18,7 +18,7 @@ env:
   RUSTUP_TOOLCHAIN: "1.97.1"   # must equal RELEASE_RUSTC (checked)
   # The macOS binaries are linked with this Xcode. scripts/sign-release.sh rebuilds the arm64 binary on the
   # maintainer's Mac and needs the same Xcode there: a different linker lays the binary out differently.
-  XCODE_VERSION: "27.1"
+  XCODE_VERSION: "27.3"
 
 jobs:
   build:
